@@ -1,0 +1,131 @@
+name: Vehicle upstream sync
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      verify:
+        description: 'Test the workflow without publishing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vehicle-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'zengchao0215/SensusCarPlay'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: vehicle-0f5d5c05
+          fetch-depth: 0
+      - name: Inspect upstream changes
+        id: changes
+        shell: bash
+        env:
+          VERIFY_ONLY: ${{ inputs.verify || false }}
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/klusekP/SensusCarPlay-Source.git
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            if [ "$VERIFY_ONLY" = true ]; then
+              echo 'changed=true' >> "$GITHUB_OUTPUT"
+              echo 'Verification run; no package will be published.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            echo 'No new upstream commits.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+          base=$(git merge-base HEAD FETCH_HEAD)
+          git diff --name-only "$base" FETCH_HEAD > /tmp/vehicle-upstream-files
+          {
+            echo '### Upstream files changed'
+            echo '```'
+            cat /tmp/vehicle-upstream-files
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # Only documentation and repository metadata can be carried forward without
+          # rechecking car-specific code, QML translations and the build toolchain.
+          if grep -vE '^(README[^/]*|CONTRIBUTING\.md|docs/.*|\.github/.*)$' /tmp/vehicle-upstream-files; then
+            echo '::error::Upstream changed application, build, or test files. Vehicle adaptation and Chinese translation need review; the store was not updated.'
+            echo '**Manual review required:** application, build, or test files changed. The store was not updated.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git merge --no-edit FETCH_HEAD; then
+            echo '::error::Upstream merge conflict. The store was not updated.'
+            exit 1
+          fi
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        if: steps.changes.outputs.changed == 'true'
+        with:
+          python-version: '3.12'
+      - name: Install build dependencies
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          python -m pip install -r tests/requirements.txt
+          sudo apt-get update -q
+          sudo apt-get install -qy ffmpeg libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3 fonts-dejavu-core fonts-noto-cjk xvfb
+      - name: Advance vehicle package version
+        if: steps.changes.outputs.changed == 'true' && inputs.verify != true
+        run: |
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          index = json.loads(Path('spappstore.json').read_text(encoding='utf-8'))
+          app = next(a for a in index['apps'] if a['id'].lower() == '0x000000e9')
+          versions = [app['versionCode']] + [v['versionCode'] for v in app.get('versions', [])]
+          conf = Path('app.conf')
+          text = conf.read_text(encoding='utf-8')
+          current = re.search(r'^Version\s*=\s*(\d+)\s*$', text, re.M)
+          if not current:
+              raise SystemExit('Application version is missing')
+          number = max([int(current.group(1))] + [int(v) for v in versions]) + 1
+          text = re.sub(r'^Version\s*=\s*\d+\s*$', f'Version = {number}', text, count=1, flags=re.M)
+          text, count = re.subn(r'^VersionName\s*=.*$', f'VersionName = cn-auto-{number}', text, count=1, flags=re.M)
+          if count != 1:
+              raise SystemExit('VersionName is missing')
+          conf.write_text(text, encoding='utf-8')
+          with Path('VEHICLE-BUILD.md').open('a', encoding='utf-8') as f:
+              f.write(f'\n- {number}: automatic documentation-only upstream sync; not yet tested in the vehicle.\n')
+          PY
+      - name: Run tests and build for the car
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          QT_QUICK_BACKEND: software
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          PYTHON=python bash tests/run.sh out/test
+          python build.py
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.changes.outputs.changed == 'true'
+        with:
+          repository: aaayd/SPAppstore-SampleRepo
+          ref: 6d7fceb2baf3b877914e6e76958b1070f0f86078
+          path: store-tool
+          persist-credentials: false
+      - name: Update and validate store
+        if: steps.changes.outputs.changed == 'true' && inputs.verify != true
+        run: |
+          python store-tool/repo-tool.py add . out/package --ihu 3.2
+          python store-tool/repo-tool.py check .
+          git diff --check
+      - name: Publish to vehicle branch
+        if: steps.changes.outputs.changed == 'true' && inputs.verify != true
+        run: |
+          git add app.conf VEHICLE-BUILD.md spappstore.json packages/
+          git commit -m 'Publish automatic vehicle upstream sync'
+          git push origin HEAD:refs/heads/vehicle-0f5d5c05
+          echo 'Vehicle package published. It has not been tested in the car.' >> "$GITHUB_STEP_SUMMARY"
