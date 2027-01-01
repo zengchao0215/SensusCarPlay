@@ -20,7 +20,7 @@ Item {
             anchors.centerIn: parent; width: parent.width-72
             horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
             font.pixelSize: 28; color: "white"
-            text: "SensusCarPlay could not load its screen.\nInstall another version from Homebrew."+(full ? "\n\nIf a USB stick is plugged in, the report is on it." : "")
+            text: "SensusCarPlay 无法加载界面。\n请从 Homebrew 安装其他版本。"+(full ? "\n\n如果已插入 U 盘，报告保存在 U 盘中。" : "")
         }
         MouseArea { anchors.fill: parent; enabled: !full; onClicked: root.wantsFullScreen() }
     }

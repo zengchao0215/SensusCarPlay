@@ -2,7 +2,7 @@
 
 This branch follows klusekP/SensusCarPlay-Source main and adds the checksum-specific DiPO addresses, song-manager addresses and requested 60 FPS centre / 50 FPS driver-map negotiation. These frame rates are maxima requested from the phone, not measured output rates. The title/cover changes and 1.0.21 build still need testing in the car.
 
-The public Homebrew test repository is zengchao0215/SensusCarPlay-Source@vehicle-0f5d5c05. The index and packages are in this branch at spappstore.json and packages/. The main branch tracks upstream and does not contain this personal store. Package ID 0x000000E9 is shared with the upstream app, so this build replaces it and must never be installed as a separate app. Avoid simultaneously offering this package ID from both stores. The first vehicle package uses ApplicationVersion 1077. Every newly packaged build of this ID must use a higher number than every prior build and the installed version. Keep a record here; the high range can prevent normal upstream packages from being offered as updates. To switch back, check Homebrew's version/downgrade support or uninstall and reinstall after backing up settings.
+The public Homebrew test repository is zengchao0215/SensusCarPlay@vehicle-0f5d5c05. The index and packages are in this branch at spappstore.json and packages/. The main branch tracks upstream and does not contain this personal store. Package ID 0x000000E9 is shared with the upstream app, so this build replaces it and must never be installed as a separate app. Avoid simultaneously offering this package ID from both stores. The first vehicle package uses ApplicationVersion 1077. Every newly packaged build of this ID must use a higher number than every prior build and the installed version. Keep a record here; the high range can prevent normal upstream packages from being offered as updates. To switch back, check Homebrew's version/downgrade support or uninstall and reinstall after backing up settings.
 
 ## Updating
 
@@ -15,3 +15,5 @@ The public Homebrew test repository is zengchao0215/SensusCarPlay-Source@vehicle
 ## Version record
 
 - 1077: upstream 1.0.21-beta (f1b470d); first published vehicle build, DiPO 0x0f5d5c05 and 60/50 FPS. Not yet tested in the vehicle.
+
+- 1078: 1.0.21-beta vehicle build with Simplified Chinese interface; not yet tested in the vehicle.
