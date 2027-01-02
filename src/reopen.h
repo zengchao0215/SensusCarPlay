@@ -25,6 +25,7 @@ static unsigned full;                                     // how often the windo
 static volatile unsigned missing;                         // it was asked for and did not come (boot.h)
 static volatile unsigned arrived;                         // "Start with the car", and a phone has come (receiver.cpp)
 static void (*opens)();                                   // called when we open the app (fourth.h)
+static const bool *taken;                                 // the driver has opened another app in place of ours (fourth.h)
 static void (*reload)();                                  // the HMI is to read its tiles anew (fourth.h)
 static bool library() {
     HANDLE i=LoadLibraryW(L"IPILib.dll"),s=LoadLibraryW(L"NStandardLib.dll");
@@ -71,6 +72,7 @@ static void arrive(unsigned window) {
     const unsigned t=GetTickCount();
     arrived=0;
     if(window && (int)(t-window)<(int)Silent) return;
+    if(taken && *taken) { ihu_log(L"[reopen] the phone has come, but another app was opened in place of ours: it is left alone"); return; }
     ihu_log(L"[reopen] the phone has come, and there is no window");
     direct=true; chosen=(t-Settled)|1;
 }
@@ -79,7 +81,7 @@ static bool step(unsigned window,bool seen) {
     enter(window,seen);
     arrive(window);
     const unsigned t=GetTickCount(),c=chosen;
-    if(c && c!=began) { began=c; asked=tries=tiled=0; gone=false; straight=direct; direct=false; again=(c+3000)|1; }
+    if(c && c!=began) { if(!direct) shared::area->allowed=1; began=c; asked=tries=tiled=0; gone=false; straight=direct; direct=false; again=(c+3000)|1; }
     if(began && (int)(t-began)>=(int)Settled) {
         const bool there=window && (int)(t-window)<(int)Silent;
         if(!there) gone=true;

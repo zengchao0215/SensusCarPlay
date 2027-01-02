@@ -12,10 +12,11 @@
 #include "flow.h"
 #include "icon.h"
 #include "cluster.h"
+#include "guide.h"
 namespace session {
 using sock::S; using sock::None; using sock::Address;
 using plist::Big; using plist::Ref; using plist::Node;
-enum : unsigned { Control=0, Events, Screen, Map, Clock, Alive, Sound, Doors=Sound+6 };
+enum : unsigned { Control=0, Events, Screen, Map, Route, Clock, Alive, Sound, Doors=Sound+6 };
 static S door[Doors];
 static unsigned port[Doors];
 static check::Status *status;
@@ -187,15 +188,15 @@ static Node *area(unsigned x,unsigned y,unsigned wide,unsigned high) {
     w.set(a,"widthPixels",wide); w.set(a,"heightPixels",high); w.set(a,"originXPixels",x); w.set(a,"originYPixels",y);
     return a;
 }
-static bool offerTile,clusterDark;
+static bool offerTile;
 static void display(Node *to,bool map,unsigned dark) {
     Node *d=w.add(to,w.dict());
     const bool multiple=offerTile && !map;
     const unsigned wide=map?cluster::width():multiple?(unsigned)shared::Canvas:Width,high=map?cluster::of(480):Height;
     w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",30u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
-    w.set(d,"widthPhysical",map?cluster::of(110):multiple?157u:129u);      // as many to the millimetre as without the tile
-    w.set(d,"heightPhysical",map?cluster::of(83):148u);
+    w.set(d,"widthPhysical",map?cluster::millimetres(110):multiple?157u:129u);      // as many to the millimetre as without the tile
+    w.set(d,"heightPhysical",map?cluster::millimetres(83):148u);
     w.set(d,"features",10u); w.set(d,"primaryInputDevice",1u);
     w.set(d,"cornerMasks",w.truth(false)); Node *adjacent=w.set(d,"adjacentViewAreas",w.array());
     if(multiple) w.add(adjacent,w.number(1));
@@ -206,13 +207,13 @@ static void display(Node *to,bool map,unsigned dark) {
     for(unsigned i=0;i<(multiple ? 2u : 1u);i++) {
         const unsigned h=i ? (unsigned)shared::TileHeight : high,across=multiple && !i ? (unsigned)Width : wide;
         Node *v=w.add(areas,area(0,0,across,h));
-        Node *safe=w.set(v,"safeArea",map ? area(cluster::of(88),cluster::of(42),cluster::of(464),cluster::of(370)) : area(0,0,across,h));
+        Node *safe=w.set(v,"safeArea",map ? area(cluster::of(88),cluster::top(),cluster::of(464),cluster::high()) : area(0,0,across,h));
         // With true the phone rounds the corners no longer, and not on the whole screen afterwards either (its own log, logi68)
         w.set(safe,"drawUIOutsideSafeArea",w.truth(false));
         w.set(v,"viewAreaTransitionControl",w.truth(multiple)); w.set(v,"viewAreaSupportsFocusTransfer",w.truth(false));
     }
     w.set(d,"initialViewArea",0u);
-    if(map) w.set(d,"initialURL",cluster::url());
+    if(map) w.set(d,"initialURL",cluster::first());
 }
 #define FINGER(Across) 0x05,0x0d,0x09,0x22,0xa1,0x02,0x09,0x38,0x75,0x08,0x95,0x01,0x81,0x02,0x15,0x00,0x25,0x01,0x09,0x33,0x75,0x01,0x95,0x01,0x81,0x02,0x95,0x07,0x81,0x03, \
     0x05,0x01,0x26,(Across)&255,(Across)>>8,0x09,0x30,0x75,0x10,0x95,0x01,0x81,0x02,0x26,Height&255,Height>>8,0x09,0x31,0x81,0x02,0xc0
@@ -231,15 +232,14 @@ static void makeMac() { const char *h="0123456789ABCDEF"; for(int i=0;i<6;i++) {
 static const char Name[]="SensusCarPlay",Version[]="950.7.1";
 static const Big Features=0x6144540380ull;
 static unsigned info() {
-    if(!status->now) cluster::read();                      // never in the middle of a session
+    if(!status->now) cluster::read();                      // in the middle of a session: below, cluster::live
     w.clear();
     Node *r=w.dict();
     w.set(r,"sourceVersion",Version); w.set(r,"features",w.number(Features)); w.set(r,"statusFlags",4u);
     w.set(r,"model",Name); w.set(r,"manufacturer",Name); w.set(r,"deviceID",macText);
     w.add(w.set(r,"bluetoothIDs",w.array()),w.text(macText));
     const bool dark=shared::theme()==shared::Dark;
-    if(!status->now) clusterDark=dark;
-    w.set(r,"name",Name); w.set(r,"nightMode",w.truth(dark)); w.set(r,"rightHandDrive",w.truth(false));
+    w.set(r,"name",Name); w.set(r,"nightMode",w.truth(dark)); w.set(r,"rightHandDrive",w.truth(cluster::now[cluster::Wheel]!=0));
     w.set(r,"keepAliveLowPower",w.truth(true)); w.set(r,"keepAliveSendStatsAsBody",w.truth(false));
     Node *m=w.set(r,"modes",w.dict());
     Node *a=w.set(m,"resources",w.array());
@@ -265,7 +265,7 @@ static unsigned info() {
     a=w.set(r,"extendedFeatures",w.array());
     w.add(a,w.text("vocoderInfo")); w.add(a,w.text("enhancedRequestCarUI"));
     a=w.set(r,"displays",w.array());
-    display(a,false,dark); display(a,true,clusterDark);
+    display(a,false,dark); display(a,true,dark);
     a=w.set(r,"hidDevices",w.array());
     device(a,"2a2a2a2a","Touchscreen",offerTile ? WideTouch : Touch,sizeof Touch); device(a,"2a2a2a2c","Media",Media,sizeof Media);
     // The SensusCarPlay icon sends requestUI without a URL.
@@ -360,6 +360,27 @@ static struct {
         return id;
     }
 } replies;
+// The phone's second way for what it says to accessories (guide.h): packages with a head of 32 bytes on a stream of its own. What we say are commands
+static struct { S line; pairing::Cipher c; u8 box[32768],plain[65536]; unsigned n,pn; bool offered,wanted; } route;
+static void endRoute() { sock::close(route.line); route.line=None; route.n=route.pn=0; route.c.on=route.wanted=false; }
+static void onRoute() {
+    const int got=sock::receive(route.line,route.box+route.n,sizeof route.box-route.n);
+    if(got<=0) { ihu_log(L"[guide] the stream is closed by the phone"); endRoute(); return; }
+    route.n+=(unsigned)got; heard=GetTickCount();
+    if(!route.c.open(route.box,route.n,route.plain,route.pn,sizeof route.plain)) { ihu_log(L"[guide] the stream cannot be opened"); endRoute(); return; }
+    auto four=[](const u8 *p) { return (unsigned)p[0]<<24|p[1]<<16|p[2]<<8|p[3]; };
+    while(route.pn>=32) {
+        const u8 *p=route.plain; const unsigned size=four(p);
+        if(size<32 || size>sizeof route.plain) { ihu_log(L"[guide] a package of %u bytes",size); endRoute(); return; }
+        if(route.pn<size) break;
+        if(four(p+4)==0x73796e63) {                       // "sync" wants an answer, "rply", with its number
+            u8 a[32]={0,0,0,32,'r','p','l','y'}; memcpy(a+20,p+20,8);
+            if(!route.c.send(route.line,a,sizeof a)) { endRoute(); return; }
+        }
+        if(four(p+16)==0x636f6d6d) guide::feed(p+32,size-32);              // "comm"
+        memmove(route.plain,route.plain+size,route.pn-size); route.pn-=size;
+    }
+}
 static bool postEvent(Node *r) {
     if(events.line==None || events.stuck) return false;
     static Text t; t.n=0;
@@ -375,22 +396,26 @@ static bool command(const char *type,Node *params) {
     w.set(r,"type",type); w.set(r,"params",params);
     return postEvent(r);
 }
-// As in LIVI: setNightMode for the main map, uiAppearanceUpdate for the centre screen.
-// The driver display gets its theme at connection, like Android Auto+'s map.
+// LIVI uses setNightMode for the main map. The driver display has separate UI and map commands.
+static bool appearance(const char *type,const char *id,bool dark) {
+    w.clear();
+    Node *p=w.dict();
+    w.set(p,"uuid",id); w.set(p,"appearanceMode",dark ? 1u : 0u); w.set(p,"appearanceSetting",0u);
+    return command(type,p);
+}
 static void updateTheme() {
     const unsigned mode=shared::theme();
     if(!mode || mode==events.theme || events.stuck) return;
+    events.theme=mode;                                    // one attempt per change on this connection
+    const bool dark=mode==shared::Dark;
     w.clear();
     Node *p=w.dict();
-    const bool dark=mode==shared::Dark;
     w.set(p,"nightMode",w.truth(dark));
-    events.theme=mode;                                    // one attempt per change on this connection
     if(!command("setNightMode",p)) { ihu_log(L"[theme] setNightMode send failed"); return; }
-    w.clear();
-    p=w.dict();
-    w.set(p,"uuid",MainId); w.set(p,"appearanceMode",dark ? 1u : 0u); w.set(p,"appearanceSetting",0u);
-    if(!command("uiAppearanceUpdate",p)) { ihu_log(L"[theme] uiAppearanceUpdate send failed"); return; }
-    ihu_log(L"[theme] %s, CSeq %u and %u",dark ? L"dark" : L"light",events.cseq-1,events.cseq);
+    if(!appearance("uiAppearanceUpdate",MainId,dark)) { ihu_log(L"[theme] centre UI send failed"); return; }
+    if(!appearance("uiAppearanceUpdate",MapId,dark)) { ihu_log(L"[theme] driver UI send failed"); return; }
+    if(!appearance("mapAppearanceUpdate",MapId,dark)) { ihu_log(L"[theme] driver map send failed"); return; }
+    ihu_log(L"[theme] %s on both displays, CSeq %u to %u",dark ? L"dark" : L"light",events.cseq-3,events.cseq);
 }
 static bool wholePicture(const char *id) { w.clear(); Node *p=w.dict(); w.set(p,"uuid",id); return command("forceKeyFrame",p); }
 static bool hid(const char *id,const u8 *report,unsigned size) {
@@ -480,7 +505,7 @@ static void fingers() {
         finger(v);
     }
 }
-static unsigned mapAsked,mapTries,keyAt[2];
+static unsigned mapAsked,mapTries,mapChosen,mapClosed,keyAt[2];
 static void askMap() {
     w.clear();
     Node *p=w.dict();
@@ -489,6 +514,11 @@ static void askMap() {
     const bool key=wholePicture(MapId);
     ihu_log(L"[events] asked for the driver display: %u %u",shown,key);
     mapAsked=GetTickCount(); ++mapTries;
+}
+static void closeMap() {
+    w.clear(); Node *p=w.dict(); w.set(p,"uuid",MapId);
+    ihu_log(L"[map] the window on the driver display is closed for another: %u",command("stopUI",p));
+    mapClosed=GetTickCount()|1;
 }
 // One step. The phone hands it to the app that draws the map, and does not say what became of it
 static bool zoomMap(bool out) { w.clear(); Node *p=w.dict(); w.set(p,"uuid",MapId); w.set(p,"zoomDirection",out ? 1u : 0u); return command("changeMapZoomLevel",p); }
@@ -701,10 +731,11 @@ static void endSession() {
     owner=0;
     resize.reset();
     status->now=0;
-    screen[0].end(); screen[1].end(); endEvents();
+    screen[0].end(); screen[1].end(); endEvents(); endRoute(); route.offered=false; guide::end();
     for(Sounds &s:sounds) s.end();
+    if(shared::area) __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
     status->soundKind=0;
-    clock_.phone=Address{}; mapAsked=mapTries=0; cluster::restart();
+    clock_.phone=Address{}; mapAsked=mapTries=mapClosed=0; cluster::restart();
     contact[0]={}; contact[1]={}; twoLogged=false;        // a finger that was down when the phone went would be down for the next one
 }
 void Line::end() { if(owner==this) { endSession(); ++status->ended; } sock::close(line); line=None; n=pn=0; c.on=false; good=false; verify.open=setup.open=false; }
@@ -769,11 +800,21 @@ bool Line::session(const Request &r) {
                 Node *n=w.add(all,w.dict());
                 w.set(n,"type",type); w.set(n,"dataPort",port[Sound+2*k]); w.set(n,"controlPort",port[Sound+2*k+1]);
                 w.set(n,"streamConnectionID",w.number(o.id));
+            } else if(type==130 && route.offered && p.is(p.get(s,"clientTypeUUID"),"E9459FD0-BCAD-4C45-820F-1E72447EF2F2")) {
+                char seed[24],salt[64]="DataStream-Salt"; unsigned at=15;
+                idText(p,p.get(s,"seed"),seed);
+                for(const char *c=seed;*c && at<63;) salt[at++]=*c++;
+                salt[at]=0;
+                endRoute(); route.wanted=true;
+                route.c.begin(verify.shared,salt,"DataStream-Output-Encryption-Key","DataStream-Input-Encryption-Key");
+                Node *o=w.add(all,w.dict());
+                w.set(o,"type",type); w.set(o,"streamID",1u); w.set(o,"dataPort",port[Route]);
             } else ihu_log(L"[session] stream %u is not known here",type);
         }
         return list(r,out);
     }
     endSession();
+    cluster::read();                                      // on the cable the phone asks what we are only after this, and below it is settled whether it tells its route
     owner=this; ++status->session; heard=GetTickCount();
     const Ref offered=p.get(root,"features");
     bool second=false;
@@ -783,6 +824,7 @@ bool Line::session(const Request &r) {
         wide(wt,t,plist::length(t));
         ihu_log(L"[session] the phone offers %s",wt);
         second|=p.is(p.item(offered,i),"altScreen");
+        route.offered|=cluster::now[cluster::Eta]==cluster::Below && p.is(p.item(offered,i),"iAPChannel");
         if(offerTile && p.is(p.item(offered,i),"viewAreas")) resize.reset(shared::Whole);
     }
     status->offers=second?1:2;
@@ -794,6 +836,7 @@ bool Line::session(const Request &r) {
     if(alive) w.set(out,"keepAlivePort",port[Alive]);
     Node *f=w.set(out,"enabledFeatures",w.array());
     w.add(f,w.text("viewAreas")); w.add(f,w.text("altScreen"));
+    if(route.offered) w.add(f,w.text("iAPChannel"));     // only if it is chosen: without it all is as it was
     ihu_log(L"[session] set up: clock %u, keep-alive %u, second screen %u",time!=0,alive,second);
     return list(r,out);
 }
@@ -819,7 +862,11 @@ bool Line::handle(const Request &r) {
             const unsigned type=p.small(p.get(p.item(streams,i),"type"));
             ihu_log(L"[session] the phone ends stream %u",type);
             if(type==110 || type==111) screen[type-110].end();
-            else if(type==100 || type==101) { sounds[type-100].end(); if(type==100) status->soundKind=0; }
+            else if(type==100 || type==101) {
+                sounds[type-100].end();
+                if(type==100) status->soundKind=0;
+                else __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
+            }
         }
         if(!streams.at && owner==this) { endSession(); ++status->ended; }
         return answer(line,c,r,200,0,0,0);
@@ -840,6 +887,7 @@ bool Line::handle(const Request &r) {
         return sent;
     }
     if(auth) {
+        for(unsigned i=0;i<150 && guide::signing==1;i++) Sleep(20);       // one question to the chip at a time
         if(r.type) ihu_log(L"[chip] the phone names a kind of proof");
         const unsigned began=GetTickCount(),k=pairing::prove(r.body,r.size,out,sizeof out);
         ihu_log(L"[chip] proof of %u bytes, %u ms",k,GetTickCount()-began);
@@ -869,6 +917,11 @@ bool Line::handle(const Request &r) {
         if(p.open(r.body,r.size)) p.text(p.get(p.root(),"type"),t,sizeof t);
         wide(wt,t,plist::length(t));
         ihu_log(L"[control] the phone says %s",wt);
+        if(plist::length(t)==9 && !memcmp(t,"suggestUI",9)) {         // does it offer what plays for the driver display? Only counted
+            const Ref all=p.get(p.get(p.root(),"params"),"urls"); unsigned maps=0,plays=0;
+            for(unsigned i=0;i<p.items(all) && i<16;i++) { char u[12]={}; p.text(p.item(all,i),u,sizeof u); maps+=!memcmp(u,"maps:",5); plays+=!memcmp(u,"nowplaying:",11); }
+            ihu_log(L"[control]   %u addresses, %u of maps, %u of what plays",p.items(all),maps,plays);
+        }
         if(plist::length(t)==12 && !memcmp(t,"modesChanged",12)) {                  // whose is what now: 1 the phone's, 2 ours
             const Ref all=p.get(p.get(p.root(),"params"),"resources");
             for(unsigned i=0;i<p.items(all) && i<4;i++) { const Ref o=p.item(all,i); ihu_log(L"[control]   of the %s: %u, for good %u",p.small(p.get(o,"resourceID"))==2 ? L"sound" : L"screen",p.small(p.get(o,"entity")),p.small(p.get(o,"permanentEntity"))); }
@@ -880,7 +933,9 @@ bool Line::handle(const Request &r) {
             __atomic_store_n(&shared::area->duck,(unsigned)GetTickCount()|1,__ATOMIC_RELEASE);
             ihu_log(L"[control]   by %d dB (1: not said) within %u ms",shared::area->duckTo,shared::area->duckMs);
         }
-        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11)) shared::area->duck=0;
+        if(plist::length(t)==11 && !memcmp(t,"unduckAudio",11))
+            __atomic_store_n(&shared::area->duck,0u,__ATOMIC_RELEASE);
+        if(owner==this && route.offered && p.is(p.get(p.root(),"type"),"iAPSendMessage")) { unsigned k=0; if(const u8 *b=p.data(p.get(p.get(p.root(),"params"),"data"),k)) guide::feed(b,k); }
         if(owner==this && p.is(p.get(p.root(),"type"),"requestViewArea")) resize.request(p,p.get(p.root(),"params"));
         if(owner==this && status->now && p.is(p.get(p.root(),"type"),"requestUI")) {
             const Ref address=p.get(p.get(p.root(),"params"),"url");
@@ -924,25 +979,32 @@ static void begin(check::Status &s,bool tile=false) {
     for(Line &l:lines) l.line=None;
     for(unsigned i=Sound;i<Doors;i++) sock::room(door[i]);
     for(Stream &t:screen) t.line=None;
-    events.line=None;
+    events.line=None; route.line=None;
+    guide::certificate=pairing::certificate; guide::sign=pairing::sign;
+    guide::put=[](const u8 *b,unsigned n) { w.clear(); Node *o=w.dict(); w.set(o,"data",w.data(b,n)); return command("iAPSendMessage",o); };
     screen[0].pictures=&s.main; screen[0].w=&s.mainWidth; screen[0].h=&s.mainHeight;
     screen[1].pictures=&s.map; screen[1].w=&s.mapWidth; screen[1].h=&s.mapHeight; screen[1].map=true;
     makeMac();
 }
 static void step(unsigned ms) {
-    enum { Lines=3, Count=Doors+Lines+3 };
+    enum { Lines=3, Count=Doors+Lines+4 };
     S list[Count]; u8 ready[Count];
     for(unsigned i=0;i<Doors;i++) list[i]=door[i];
     for(unsigned i=0;i<Lines;i++) list[Doors+i]=lines[i].line;
-    list[Doors+3]=events.line; list[Doors+4]=screen[0].line; list[Doors+5]=screen[1].line;
+    list[Doors+3]=events.line; list[Doors+4]=screen[0].line; list[Doors+5]=screen[1].line; list[Doors+6]=route.line;
     const int n=sock::wait(list,Count,ready,ms);
     if(n<0) { ihu_log(L"[net] waiting: %d",sock::fault()); Sleep(200); }
     const unsigned t=GetTickCount();
     if(clock_.phone.b[0] && t-clock_.last>=1000) askTime();
-    if(events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
+    if(mapClosed && t-mapClosed>=cluster::Closed && (int)(t-mapClosed)>0) { mapClosed=0; mapTries=0; if(events.line!=None && status->now) askMap(); }
+    if(!mapClosed && events.line!=None && status->now && screen[0].wanted && !screen[1].count && mapTries<4 && (!mapTries || t-mapAsked>5000)) askMap();
+    // Chosen in the settings while the phone is with us: twice a second at most
+    const unsigned chosen=__atomic_load_n(&shared::area->chosen,__ATOMIC_ACQUIRE);
+    if(!status->now) mapChosen=chosen;
+    else if(events.line!=None && !mapClosed && chosen!=mapChosen && t-mapAsked>500) { mapChosen=chosen; const unsigned was=cluster::now[cluster::View]; if(cluster::live()) { ihu_log(L"[map] chosen anew: %u %u %u",cluster::now[0],cluster::now[1],cluster::now[2]); if(cluster::another(was,cluster::now[cluster::View])) closeMap(); else askMap(); } }
     if(events.line!=None && status->now) switch(const unsigned what=cluster::due(screen[1].count,t)) {
         case 0: break;
-        case 1: askMap(); break;
+        case 1: if(cluster::now[cluster::View]==cluster::Music) closeMap(); else if(!mapClosed) askMap(); break;
         default: ihu_log(L"[map] a step %s: %u",what==2 ? L"nearer" : L"further away",zoomMap(what==3));
     }
     if(events.line!=None && status->now) {
@@ -952,6 +1014,7 @@ static void step(unsigned ms) {
         buttons();
         updateTheme();
         owner_();
+        if(route.offered) { if(!guide::link.on) guide::begin(pairing::me.mac); guide::step(); }
         sounds[0].speak(door[Sound]);
         unsigned *want[2]={&shared::area->wantMain,&wantMap};
         for(unsigned i=0;i<2;i++) if(screen[i].line!=None && *want[i] && t-keyAt[i]>1000) { *want[i]=0; keyAt[i]=t; wholePicture(i?MapId:MainId); }
@@ -964,6 +1027,7 @@ static void step(unsigned ms) {
     for(unsigned i=0;i<Lines;i++) if(ready[Doors+i] && lines[i].line==list[Doors+i]) lines[i].read();
     if(ready[Doors+3] && events.line==list[Doors+3]) onEvents();
     for(unsigned i=0;i<2;i++) if(ready[Doors+4+i] && screen[i].line==list[Doors+4+i]) screen[i].read();
+    if(ready[Doors+6] && route.line==list[Doors+6]) onRoute();
     resize.step(); // read waiting replies and the first picture before acting
     if(ready[Clock]) onTime();
     static u8 junk[2048];
@@ -974,7 +1038,7 @@ static void step(unsigned ms) {
         // What else has come in the meantime, or the radio throws it away
         if(sock::wait(&door[i],1,&ready[i],0)<=0) break;
     }
-    for(unsigned i=Control;i<=Map;i++) {
+    for(unsigned i=Control;i<=Route;i++) {
         if(!ready[i]) continue;
         Address from;
         const S s=sock::accept(door[i],from);
@@ -994,6 +1058,10 @@ static void step(unsigned ms) {
             events.c.begin(events.shared,"Events-Salt","Events-Read-Encryption-Key","Events-Write-Encryption-Key");
             status->events=1;
             ihu_log(L"[events] open");
+        } else if(i==Route) {
+            if(!route.wanted || route.line!=None) { sock::close(s); continue; }
+            route.line=s; route.n=route.pn=0;
+            ihu_log(L"[guide] the stream is open");
         } else {
             Stream &t2=screen[i-Screen];
             if(!t2.wanted || t2.line!=None) { sock::close(s); continue; }

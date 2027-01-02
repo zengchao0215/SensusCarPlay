@@ -81,11 +81,15 @@ If the app stays on "iPhone: waiting", or the car shows a CarPlay connection err
 
 This is a workaround and may not help in every car. If it does not, please [open an issue](https://github.com/klusekP/SensusCarPlay-Source/issues) with your car's model and year, IHU version, iOS version and the report from **Settings > Test > Save to USB**.
 
+### Settings
+
+[All settings, tab by tab, with pictures](docs/settings.md).
+
 ### CarPlay theme
 
 Choose **Auto**, **Light** or **Dark** in **Settings → General → CarPlay theme**. Auto follows the car's day and night signal.
 A change has to last three seconds, so a short shadow should leave the screen alone. Light and Dark keep the same theme until you change it.
-The driver display is given the theme at connection. The iPhone and the navigation app decide how to show it.
+Both displays get the same theme at connection and whenever it changes. The iPhone and the navigation app decide how to show it.
 
 ### Live CarPlay tile (experimental, off by default)
 
@@ -94,8 +98,17 @@ CarPlay stays visible and usable in the open tile on the home screen, and not on
 
 ### The map on the driver display
 
-The size of the directions, the zoom of the map and what is shown on the driver display are chosen in **Settings → Driver display**.
-[All settings, with pictures](docs/driver-display.md).
+What is shown there is chosen in **Settings → Driver display**, most of it also while CarPlay is on. [What each of them does](docs/driver-display.md).
+
+- the map with or without the next turn, the next turn alone, or what is playing
+- where the directions stand, how large they are, and how far the map is zoomed
+- the arrival time on the map, and the notice of a new song
+
+### Steering wheel on the right
+
+**Settings → General → Steering wheel** tells the iPhone on which side the driver sits. Choose it before the iPhone is connected.
+
+[All the settings](docs/settings.md)
 
 ## How we made it
 

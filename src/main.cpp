@@ -33,6 +33,7 @@ static wchar_t g_dir[260], g_base[260];                  /* "\HDD3\Qt\0x000000E7
 #include "night.h"
 #include "libraries.h"
 #include "full.h"
+#include "only.h"
 #undef ihu_log
 static QString text(const wchar_t *s) { return QString::fromWCharArray((const ushort_t *)s, (int)ihu_wcslen(s)); }
 
@@ -248,7 +249,7 @@ public:
     const unsigned confirmed=currentArea();
     const bool animate=(confirmed==shared::Whole || confirmed==shared::Tile) && (shared::tag()&3);
     const bool tile=last.state==TILE && (animate || confirmed==shared::Tile);
-    const bool live=shared::area && running==1 && shown && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
+    const bool live=shared::area && running==1 && shown && !held() && shared::area->status.now && !hw::ended.get() && !hw::broken.get();
     const auto video=shared::mainVideo(!live ? shared::Hidden : last.state==TILE ? shared::Tile : shared::Whole,confirmed);
     // Keep the black video surface behind the scaled picture. The phone
     // only gets touches when it agrees with the radio and the fade is over.
@@ -287,12 +288,13 @@ public:
     }
     if(!shared::area) return;
     const bool with=running==1 && shared::area->status.now;
-    if(with && !phone) {
+    tellOnly();
+    if(with && !phone && !held()) {
       if(dynamic()) { whole.there(); whole.cameAt=0; }
       else whole.came(now);
     }
     const unsigned request=__atomic_exchange_n(&shared::area->viewRequest,0u,__ATOMIC_ACQ_REL);
-    if(request && shown && with) {
+    if(request && shown && with && !held()) {
       settingsPending=request==shared::OpenSettings;
       if(last.state==TILE && dynamic()) onFull();
     }
@@ -306,12 +308,18 @@ public:
     const unsigned asks=shared::area->wantFull;
     if(asks!=fullSeen) {
       fullSeen=asks;
+      allow(true);
       ihu_log(L"[host] CarPlay shall come forward, state %u",last.state);
       if(last.state==TILE) whole.touched(now); else if(last.state!=FULL) { askFull(); fullAgain=(now+1200)|1; }
     }
     if(fullAgain && (int)(now-fullAgain)>=0) { fullAgain=0; if(last.state!=FULL && last.state!=TILE) askFull(); }
   }
-  void showMap() { static const char *const names[]={"mapView","mapSide","mapEta","mapSize","mapZoom","mapSong"}; for(unsigned i=0;i<cluster::Count;i++) set(names[i],(int)cluster::now[i]); }
+  // "Driver display only" (only.h)
+  bool mapOnly=false; int heldTold=-1;
+  bool held() const { return only::held(mapOnly,shared::area ? shared::area->allowed : 0); }
+  void tellOnly() { const int now=held(); if(now!=heldTold) { heldTold=now; set("held",now); } }
+  void allow(bool yes) { if(shared::area) shared::area->allowed=yes; tellOnly(); }
+  void showMap() { static const char *const names[]={"mapView","mapSide","mapEta","mapSize","mapZoom","mapSong",0,0,"mapPlace","mapText","mapLanes","wheelSide"}; for(unsigned i=0;i<cluster::Count;i++) if(names[i]) set(names[i],(int)cluster::now[i]); }
   void showLibraries() { set("libraryDone",(int)libraries::done); set("libraryCount",(int)libraries::count); set("libraryKept",(int)libraries::kept); set("libraryCopying",(int)libraries::copying); set("libraries",(int)libraries::state); }
   void onProbe(int what) {
     if(what>=action::Touch) {
@@ -337,6 +345,17 @@ public:
       set("resizeEnabled",boot::there(file));
       return;
     }
+    if(what==action::EnableMapOnly || what==action::DisableMapOnly) {
+      // The driver display only (only.h), also while a phone is with us
+      const wchar_t *file=boot::in(g_base,L"map-only");
+      if(what==action::EnableMapOnly) boot::put(file,1); else DeleteFileW(file);
+      mapOnly=boot::there(file);
+      whole.there(); whole.cameAt=0; fullAgain=0;          // what is still being asked for by itself
+      ihu_log(L"[host] CarPlay on the driver display only: %s",mapOnly ? L"on" : L"off");
+      set("mapOnly",mapOnly); allow(false);
+      return;
+    }
+    if(what==action::ShowCarPlay) { ihu_log(L"[host] CarPlay is wanted on the centre screen"); allow(true); return; }
     if(what==action::ThemeAuto || what==action::ThemeLight || what==action::ThemeDark) {
       const unsigned mode=what==action::ThemeAuto ? night::Auto : what==action::ThemeLight ? night::Light : night::Dark;
       if(night::selectMode(g_base,mode)) set("theme",mode);
@@ -346,7 +365,8 @@ public:
     if(what>=action::DriverDisplay) {
       // What the driver display shows (cluster.h): 16 codes for each setting, starting with View
       const unsigned k=(what-action::DriverDisplay)>>4,v=what&15;
-      ihu_log(L"[host] driver display, setting %u: %u, %s",k,v,cluster::set(k,v) ? L"kept" : L"NOT kept");
+      ihu_log(L"[host] setting %u: %u, %s",k,v,cluster::set(k,v) ? L"kept" : L"NOT kept");
+      if(shared::area) __atomic_add_fetch(&shared::area->chosen,1u,__ATOMIC_RELEASE);
       showMap();
       return;
     }
@@ -404,10 +424,12 @@ public:
   void begin() {
     set("nativeHost",1);
     set("resizeEnabled",boot::there(boot::in(g_base,L"tile-video")));
+    mapOnly=boot::there(boot::in(g_base,L"map-only")); set("mapOnly",mapOnly);
     voice::old=boot::there(boot::in(g_base,L"music-old")); set("oldMusic",voice::old);
     cluster::home=g_base; cluster::read(); showMap();
     hw::native::begin(g_base);
     if(shared::open()) { startDecoder(); voice::begin(); }
+    tellOnly();
     night::begin(g_base); set("theme",night::selected);
     readStatus();
     if(shared::area) fullSeen=shared::area->wantFull;
@@ -491,7 +513,7 @@ private:
       __atomic_store_n(&shared::area->place,!visible ? shared::Hidden : l.state==TILE ? shared::Tile : shared::Whole,__ATOMIC_RELEASE);
     if (visible == shown) return;
     shown = visible;
-    if (shown && l.state == TILE && !dynamic()) whole.opened(GetTickCount()); else whole.there();
+    if (shown && l.state == TILE && !dynamic() && !held()) whole.opened(GetTickCount()); else whole.there();
     set("activePane", shown);
     ihu_log(shown ? L"[host] shown" : L"[host] hidden");
     if (!shown) { view->as<QWindow>()->hide(); return; }

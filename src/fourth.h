@@ -10,6 +10,7 @@ namespace fourth {
 enum : unsigned { Root=0x2a34a50, Kind=0x1f18d98, Buffer=0x18, Tile=3*8, OwnCarPlay=0x63, App=0x64, Often=500, Tries=20 };
 static HANDLE hmi;
 static bool never,trusted=true;                           // trusted: the driver has opened our app, not we
+static bool taken;                                        // since we look, another app like ours was opened in the place of ours
 static unsigned lookAt,mine,app,number,same,written;      // mine: our number, 0 not known; what was read last, and how often
 static wchar_t file[340];
 static bool get(unsigned at,void *to,unsigned n) { DWORD got=0; return at>=0x10000 && !(at&3) && quiet::readOf(hmi,(const void*)(size_t)at,to,n,&got) && got==n; }
@@ -68,6 +69,7 @@ static unsigned step(bool seen) {
     if(!at) { if(waiting) ihu_log(L"[fourth] after the choice the note cannot be read"); waiting=false; drop(); return Nothing; }
     if(note[6]!=app || note[7]!=number) {
         ihu_log(L"[fourth] the tile is of app %u, number %u (99 the radio's CarPlay, 100 one like ours)",note[6],note[7]);
+        if(app) taken=note[6]==App && mine && note[7]!=mine;
         if(app) trusted=true;                             // somebody has put another one there, and it was not us
         app=note[6]; number=note[7]; same=0;
     }

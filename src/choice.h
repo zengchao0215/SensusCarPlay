@@ -191,7 +191,7 @@ static void listen(bool count) {
 static void show(unsigned window,bool seen) {
     const unsigned t=GetTickCount(),c=chosen;
     if(!c) return;
-    chosen=0;
+    chosen=0; shared::area->allowed=1;
     if(!window || (int)(t-window)>=(int)Alive) { ihu_log(L"[choice] there is no window, it is opened"); reopen::direct=true; reopen::chosen=(t-reopen::Settled)|1; }
     else if(seen) ++reopen::full;
     else ihu_log(L"[choice] our app runs off the screen: it plays, and its tile is left as it is");

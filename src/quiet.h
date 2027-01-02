@@ -8,6 +8,11 @@
 // nis057489, which also shows that its data can be written. In memory only, never in a file.
 namespace quiet {
 enum : unsigned { Code=0x1e000, Bytes=0x1a000, Sum=0x4971fd1f, Switch=0xd03f9, Audio=0xd03a4, Face=0xd087c };     // it is always loaded at 0x10000
+// Addresses are selected only after the running DiPO code has been checked.
+struct Addresses { unsigned sw, audio, face, noPhone, begun, titleManager; };
+static const Addresses original={Switch,Audio,Face,0xc2ad8,0xd0394,0xd0574};
+static const Addresses version0f5d5c05={0xd03e9,0xd0394,0xd086c,0xc2ac8,0xd0384,0xd0564};
+static Addresses addresses=original;
 static BOOL (*readOf)(HANDLE,const void*,void*,DWORD,DWORD*);
 static BOOL (*writeOf)(HANDLE,void*,const void*,DWORD,DWORD*);
 static HANDLE (*openOf)(DWORD,BOOL,DWORD);
@@ -16,14 +21,14 @@ static HANDLE program;
 static volatile int wanted,over,on;                       // on: we have set it, and it is to be cleared
 static bool never;                                        // another program, or it cannot be written
 static unsigned lookAt,again;
-static bool look(unsigned char &v) { DWORD got=0; return program && readOf(program,(const void*)(size_t)Switch,&v,1,&got) && got==1; }
-static bool put(unsigned char v) { DWORD n=0; return program && writeOf(program,(void*)(size_t)Switch,&v,1,&n) && n==1; }
+static bool look(unsigned char &v) { DWORD got=0; return program && readOf(program,(const void*)(size_t)addresses.sw,&v,1,&got) && got==1; }
+static bool put(unsigned char v) { DWORD n=0; return program && writeOf(program,(void*)(size_t)addresses.sw,&v,1,&n) && n==1; }
 // The radio tells that program which source plays. It notes whose it is (1 CarPlay, 2 another) and its number (0x5d is
 // CarPlay). Only read here: this is how we hear that the driver has chosen another source. 0: not known.
 static volatile unsigned source;
 static void listen() {
     DWORD got=0; unsigned at=0,whose=0,number=0;
-    if(!program || !readOf(program,(const void*)(size_t)Audio,&at,4,&got) || got!=4 || at<0x10000 || at&3) return;
+    if(!program || !readOf(program,(const void*)(size_t)addresses.audio,&at,4,&got) || got!=4 || at<0x10000 || at&3) return;
     if(!readOf(program,(const void*)(size_t)(at+0x44),&whose,4,&got) || got!=4 || !readOf(program,(const void*)(size_t)(at+0x4c),&number,4,&got) || got!=4) return;
     const unsigned now=0x10000|(whose&255)<<8|(number&255);
     if(now==source) return;
@@ -38,14 +43,13 @@ enum : unsigned { Named=5, Label=0x34, Own=0xc, Often=50 };
 static volatile int shown,named;                          // shown: the phone is with us; named: the number is ours
 static volatile unsigned turn;                            // goes up with each change: tiles.h then has the HMI ask anew
 static volatile unsigned titles;                          // goes up with each title for the driver display (title.h)
-static volatile bool calm;                                // the song stands under the map all the time: the radio's own notice of a new one is not to come (tiles.h)
 static volatile bool silent;                              // the driver wants no songs on the driver display (cluster.h, Silent)
 static void (*also)();                                    // title.h: it looks into the same program
 static DWORD labelAt;
 static unsigned renamed;
 static bool face(DWORD &at,unsigned &number,unsigned char &own) {
     DWORD got=0; at=0;
-    return program && readOf(program,(const void*)(size_t)Face,&at,4,&got) && got==4 && at>=0x10000 && at<0x40000000 && !(at&3) &&
+    return program && readOf(program,(const void*)(size_t)addresses.face,&at,4,&got) && got==4 && at>=0x10000 && at<0x40000000 && !(at&3) &&
         readOf(program,(const void*)(size_t)(at+Label),&number,4,&got) && got==4 && readOf(program,(const void*)(size_t)(at+Own),&own,1,&got) && got==1;
 }
 static bool write(DWORD at,unsigned number) { DWORD n=0; return writeOf(program,(void*)(size_t)(at+Label),&number,4,&n) && n==4; }
@@ -94,7 +98,11 @@ static bool find() {
         if(!readOf(program,(const void*)(size_t)at,part,sizeof part,&got) || got!=sizeof part) { ihu_log(L"[quiet] the radio's CarPlay cannot be read, error %u",GetLastError()); drop(); return false; }
         for(unsigned v:part) sum=(sum^v)*0x01000193u;
     }
-    if(sum==Sum) return true;
+    if(sum==Sum || sum==0x0f5d5c05) {
+        addresses=sum==Sum ? original : version0f5d5c05;
+        ihu_log(L"[quiet] the radio's CarPlay version %x is supported",sum);
+        return true;
+    }
     ihu_log(L"[quiet] the radio's CarPlay is another one, %x: it is left alone",sum);
     never=true; drop();
     return false;
@@ -134,7 +142,7 @@ static volatile unsigned here;                            // the phone can be se
 static unsigned idle,asks,plugged=2,begun=~0u;
 static void begin() {
     DWORD got=0; unsigned none=1,how=0;
-    if(!program || never || !readOf(program,(const void*)(size_t)NoPhone,&none,4,&got) || got!=4 || !readOf(program,(const void*)(size_t)Begun,&how,4,&got) || got!=4) { idle=0; return; }
+    if(!program || never || !readOf(program,(const void*)(size_t)addresses.noPhone,&none,4,&got) || got!=4 || !readOf(program,(const void*)(size_t)addresses.begun,&how,4,&got) || got!=4) { idle=0; return; }
     if(none>1 || how>4) { idle=0; return; }
     if(none!=plugged || how!=begun) { plugged=none; begun=how; ihu_log(L"[start] a phone is plugged in: %u, the radio's own CarPlay is at %u",!none,how); }
     const unsigned t=GetTickCount();

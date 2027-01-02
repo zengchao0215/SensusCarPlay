@@ -31,6 +31,8 @@ int main() {
     // Chosen, and we stay hidden: with our own note the HMI is told once to read all and nothing is written; the radio's is changed; another app's is left alone
     { written=0; const size_t w=wrote.size(); a=0x64; n=8; run(2,false); reload(); assert(run(9,false)==All && wrote.size()==w); a=0x64; n=9; reload(); assert(!run(9,false) && n==9 && wrote.size()==w && mine==8);
       a=0x63; n=0; reload(); assert(run(9,false)==All && a==0x64 && n==8 && wrote.size()==w+2); there=false; reload(); assert(!run(3,false) && !waiting); there=true; run(3,false); a=0x63; n=0; }
+    // Another app like ours in the place of ours is noticed, seen or not, until the place is ours or the radio's again
+    { a=0x64; n=8; run(2,false); assert(!taken); n=9; run(2,false); assert(taken); n=8; run(2,false); assert(!taken); n=9; run(2,false); a=0x63; n=0; run(2,false); assert(!taken); }
     // Nonsense, a program that has ended, another one
     written=0; mem[0x300008]=0; run(9,true); assert(a==0x63); mem[0x300008]=2; there=false; run(9,true); assert(!hmi); there=true; run(9,true); assert(a==0x64);
     drop(); a=0x63; mem[0x200000]=0x1f18d9c; run(9,true); assert(never && a==0x63); drop(); assert(!handles); puts("OK");

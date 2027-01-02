@@ -16,6 +16,23 @@ If the app stays on "iPhone: waiting", or the car shows a CarPlay connection err
 
 This is a workaround and may not help in every car. If it does not, please [open an issue](https://github.com/klusekP/SensusCarPlay-Source/issues) with your car's model and year, IHU version, iOS version and the report from **Settings > Test > Save to USB**.
 
+## 1.0.22-beta • More choices for the driver display
+
+- **The driver display follows your choices while CarPlay is on.** Zoom, arrival time, what is shown and where the directions stand no longer need a new connection. Resolution, Text size and Map content are settled when the iPhone connects and are greyed out until it is disconnected. [All settings, with pictures](docs/settings.md).
+- **New under Settings > Driver display:**
+  - **Text size:** smaller or larger letters and directions, as sharp as before.
+  - **Map content:** the directions and the middle of the map higher or lower between the gauges.
+  - **Arrival time: Auto** leaves it to the setting in the iPhone.
+- **Steering wheel: Left or Right**, under **Settings > General**: the iPhone arranges CarPlay for the side you sit on. Choose it before the iPhone is connected.
+- **Driver display only**, under **Settings > General**, off as shipped: the map stays on the driver display and the sound goes on, while the centre screen keeps what is on it until you ask for CarPlay.
+- **Navigation prompts are played apart from the music**, so the volume knob can set them on their own. The music is lowered for a prompt and comes back after it.
+- **Song under the map** has two choices now, **Off** and **On change**. **Always** is gone; whoever had it gets **On change**.
+- **CarPlay no longer comes to the front by itself** when you have opened another app.
+- **The map between the gauges changes between light and dark** together with the centre screen.
+- **More reliable:** after a lost connection over the cable the app keeps trying instead of giving up, and a sound output that fails is set aside without stopping the others.
+- **One more version of the car's own CarPlay program is known** (0f5d5c05): its error message is kept away there as well, and the song gets to the driver display.
+- Thanks to Egor Blinov ([escaton](https://github.com/escaton)) for the navigation prompts and the theme of the map, to Pavels Urbanovics ([paveurba](https://github.com/paveurba)) for Driver display only, to [rexdivakar](https://github.com/rexdivakar) for the reconnection and the safer sound output, to [zengchao0215](https://github.com/zengchao0215) for the second CarPlay version, and to [chazstephens](https://github.com/chazstephens) for the sound test!
+
 ## 1.0.21-beta • Light and dark, smooth changes of size
 
 - **CarPlay follows the car's day and night:** new under **Settings > General > CarPlay theme**. **Auto**, the default, changes between light and dark together with the car; a short shadow changes nothing. **Light** and **Dark** keep one of them. For Auto, set the appearance of CarPlay on the iPhone to Automatic.

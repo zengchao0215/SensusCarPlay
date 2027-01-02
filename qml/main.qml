@@ -18,7 +18,7 @@ Item {
     property int videoY: 0
     // The radio keeps the touches in the upper part of the open tile (banner), but its own titles are only 66 high. Ours is too, and
     // what is below it begins 6 lines later: so much higher than the part that can be touched. Buttons stay in that part.
-    property string version: "1.0.21 beta"
+    property string version: "1.0.22 beta"
     property int activePane: 0
     property int nativeHost: 0
     property int running: 0
@@ -93,7 +93,7 @@ Item {
         running===3 ? "The receiver stopped unexpectedly. Save the report to a USB stick (Settings, Test)." :
         running===2 ? (problem ? "The receiver could not begin." : live ? "Disconnected." : joined ? "The iPhone joined but did not finish connecting." : phone ? "The iPhone was found but did not connect." : "The car did not see the iPhone.")+(exported===1 ? " The report is on the USB stick." : " Save the report to a USB stick (Settings, Test).") :
         running===1 ? (step<2 ? "Preparing the receiver. Do not plug in the iPhone yet." :
-                       now ? (mainError ? "iPhone connected, but the centre picture does not work. Stop and save the report (Settings, Test)." : soundError ? "iPhone connected, but the car's sound output does not work. Trying again." : "iPhone connected.") :
+                       now ? (mainError ? "iPhone connected, but the centre picture does not work. Stop and save the report (Settings, Test)." : soundError ? "iPhone connected, but the car's sound output does not work. Trying again." : aside ? (mapPictures ? "The map is on the driver display." : "Waiting for the iPhone to send its map to the driver display.") : "iPhone connected.") :
                        live ? "The iPhone disconnected. Plug it in again or stop the receiver." :
                        joined ? "The iPhone is connecting. Unlock it and allow CarPlay." :
                        phone ? "Calling the iPhone. Unlock it and allow CarPlay." :
@@ -120,6 +120,14 @@ Item {
     property int mapSize: 0
     property int mapZoom: 5
     property int mapSong: 0
+    property int mapPlace: 0
+    property int mapText: 0
+    property int mapLanes: 0
+    property int wheelSide: 0
+    // The driver display only (only.h): 1 it is chosen; held: CarPlay is kept off this screen now
+    property int mapOnly: 0
+    property int held: 0
+    property bool aside: !!held && !!now && running===1 && !mainError
     property int theme: 0                                 // CarPlay: auto, light, dark
     property int autoStart: 0
     property int oldMusic: 0                             // music goes the way it did before 1.0.7
@@ -185,7 +193,7 @@ Item {
             }
             Item {
                 objectName: "gear"
-                visible: !now || !!mainError || page>0
+                visible: !now || !!mainError || aside || page>0
                 width: 178; height: parent.height; anchors.right: parent.right
                 Text {
                     anchors.right: parent.right; anchors.rightMargin: 36; anchors.verticalCenter: parent.verticalCenter
@@ -209,7 +217,7 @@ Item {
                 width: parent.width; horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight
                 font.pixelSize: pane.height>440 ? 28 : 26; color: failed ? warning : secondary
-                text: banner && now && !mainError && !blue ? "Open CarPlay on the centre display." :
+                text: banner && now && !mainError && !blue && !aside ? "Open CarPlay on the centre display." :
                       running || blue || libraries ? words : "Open full screen to get started."
             }
             Rectangle {
@@ -226,7 +234,7 @@ Item {
                 id: illustration
                 anchors.horizontalCenter: parent.horizontalCenter
                 // Leave room for multiline diagnostics without moving the button.
-                y: Math.min(Math.round(parent.height*0.19), connectButton.y-illustration.height-heading.height-instructions.height-84)
+                y: Math.min(Math.round(parent.height*0.19), (aside ? showButton.y : connectButton.y)-illustration.height-heading.height-instructions.height-84)
                 source: "devices.png"
             }
             Text {
@@ -240,6 +248,15 @@ Item {
                 width: parent.width-88; horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap; font.pixelSize: 27
                 color: failed ? warning : secondary; text: words
+            }
+            Rectangle {
+                id: showButton; objectName: "showCarPlay"
+                visible: aside
+                anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: connectButton.top; anchors.bottomMargin: 16
+                width: parent.width-128; height: 96; radius: 48
+                color: showTap.pressed ? "#0055b7" : "#076bdf"
+                Text { anchors.centerIn: parent; font.pixelSize: 32; font.bold: true; color: "white"; text: "Show CarPlay here" }
+                MouseArea { id: showTap; anchors.fill: parent; onClicked: root.probe(Action.ShowCarPlay) }
             }
             Rectangle {
                 id: connectButton; objectName: "connect"
@@ -311,17 +328,48 @@ Item {
                     }
                 }
             }
+            Rectangle {
+                id: wheelRow; objectName: "wheelRow"
+                width: parent.width; height: 72; radius: 22; color: surface
+                property bool can: libraries!==1 && !now      // the phone is told when it connects
+                opacity: can ? 1 : 0.5
+                Text { x: 22; y: now ? 6 : 21; font.pixelSize: 24; color: "white"; text: "Steering wheel" }
+                Text { visible: now; x: 22; y: 40; font.pixelSize: 19; color: secondary; text: "disconnect the iPhone to change it" }
+                Repeater {
+                    model: 2
+                    Rectangle {
+                        objectName: "wheel"+index
+                        width: 130; height: 54; radius: 16; y: 9; x: parent.width-10-(2-index)*width-(1-index)*8
+                        color: wheelSide===index ? "#076bdf" : wheelTap.pressed ? "#39393d" : "#2c2c30"
+                        Text { anchors.centerIn: parent; font.pixelSize: 23; font.bold: wheelSide===index; color: "white"; text: ["Left","Right"][index] }
+                        MouseArea { id: wheelTap; anchors.fill: parent; enabled: wheelRow.can; onClicked: root.probe(Action.WheelSide+index) }
+                    }
+                }
+            }
+            Rectangle {
+                objectName: "onlySwitch"
+                width: parent.width; height: 72; radius: 22; color: surface
+                enabled: libraries!==1; opacity: enabled ? 1 : 0.5
+                Text { x: 22; y: 6; font.pixelSize: 24; color: "white"; text: "Driver display only" }
+                Text { x: 22; y: 40; font.pixelSize: 19; color: secondary; text: "CarPlay stays off this screen until you ask for it" }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 24; y: 8; width: 98; height: 56; radius: 28
+                    color: mapOnly ? positive : "#525257"
+                    Rectangle { x: mapOnly ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
+                }
+                MouseArea { anchors.fill: parent; onClicked: root.probe(mapOnly ? Action.DisableMapOnly : Action.EnableMapOnly) }
+            }
             Repeater {
                 model: 2
                 Rectangle {
                     property bool startup: index===1
                     property bool checked: startup ? !!autoStart : !!resizeEnabled
                     objectName: startup ? "switch" : "resizeSwitch"
-                    width: parent.width; height: 80; radius: 22; color: surface
+                    width: parent.width; height: 72; radius: 22; color: surface
                     enabled: libraries!==1 && (startup || (running!==1 && blue!==1)); opacity: enabled ? 1 : 0.5
                     Text { x: 22; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 24; color: "white"; text: startup ? "Start with the car (experimental)" : "Live CarPlay tile (experimental)" }
                     Rectangle {
-                        anchors.right: parent.right; anchors.rightMargin: 24; y: 12; width: 98; height: 56; radius: 28
+                        anchors.right: parent.right; anchors.rightMargin: 24; y: 8; width: 98; height: 56; radius: 28
                         color: checked ? positive : "#525257"
                         Rectangle { x: checked ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
                     }
@@ -344,43 +392,52 @@ Item {
         Text {
             visible: big && page===1
             objectName: "credits"
-            x: 54; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; width: parent.width-108
+            x: 54; anchors.bottom: parent.bottom; anchors.bottomMargin: 28; width: parent.width-108
             wrapMode: Text.WordWrap; font.pixelSize: 20; color: secondary
             text: "SensusCarPlay "+root.version+"\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI). GPL-3.0, no warranty."
         }
         // ---- the map on the driver display. Each setting has room for 16 choices
-        Item {
+        Flickable {
+            id: mapList; objectName: "mapList"
             visible: big && page===3
             x: 32; y: 194; width: parent.width-64; height: parent.height-194
+            clip: true; contentWidth: width; contentHeight: mapColumn.height+32
+            flickableDirection: Flickable.VerticalFlick; boundsBehavior: Flickable.StopAtBounds
+            onVisibleChanged: contentY=0
             Column {
+                id: mapColumn
                 width: parent.width; spacing: 8
                 Repeater {
-                    model: 3
+                    model: 4
                     Rectangle {
                         id: choice
-                        property int action: [Action.MapView,Action.MapSide,Action.MapSize][index]
-                        property int chosen: [mapView,mapSide,mapSize][index]
-                        property var words: [["Map + directions","Map only","Directions"],["Auto","Left","Right","Top"],["640 × 480","720 × 540","800 × 600"]][index]
-                        property bool can: libraries!==1 && (index!==1 || mapView===0)
+                        property int action: [Action.MapView,Action.MapSide,Action.MapEta,Action.MapSize][index]
+                        property int chosen: [mapView,mapSide,mapEta,mapSize][index]
+                        property var words: [["Map + directions","Map only","Directions","Now playing"],["Auto","Left","Right","Top"],["Off","Auto","On map"],["640 × 480","720 × 540","800 × 600"]][index]
+                        property var values: index===2 ? [0,3,1] : [0,1,2,3]
+                        property bool can: libraries!==1 && (index!==1 || mapView===0) && (index!==3 || !now)     // the size is settled when the phone connects
+                        objectName: "setting"+((action-Action.DriverDisplay)>>4)
                         width: parent.width; height: 104; radius: 22; color: surface; opacity: can ? 1 : 0.5
-                        Text { x: 22; y: 7; font.pixelSize: 24; color: "white"; text: ["Show","Position of directions","Resolution"][index] }
-                        Text { visible: index===2; anchors.right: parent.right; anchors.rightMargin: 22; y: 10; width: parent.width-210; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; color: secondary; text: "higher: smaller directions, more map" }
+                        Text { x: 22; y: 7; font.pixelSize: 24; color: "white"; text: ["Show","Position of directions","Arrival time","Resolution"][index] }
+                        Text { visible: index===3; anchors.right: parent.right; anchors.rightMargin: 22; y: 10; width: parent.width-210; horizontalAlignment: Text.AlignRight; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 20; color: secondary; text: now ? "disconnect the iPhone to change it" : "higher: smaller directions, more map" }
                         Repeater {
                             model: choice.words.length
                             Rectangle {
-                                objectName: "map"+((choice.action-Action.DriverDisplay)>>4)+index
+                                property int value: choice.values[index]
+                                objectName: "map"+((choice.action-Action.DriverDisplay)>>4)+value
                                 width: (choice.width-20-(choice.words.length-1)*8)/choice.words.length; height: 54; radius: 16
                                 x: 10+index*(width+8); y: 42
-                                color: choice.chosen===index ? "#076bdf" : pick.pressed ? "#39393d" : "#2c2c30"
-                                Text { anchors.centerIn: parent; width: parent.width-16; horizontalAlignment: Text.AlignHCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 23; font.bold: choice.chosen===index; color: "white"; text: choice.words[index] }
-                                MouseArea { id: pick; anchors.fill: parent; enabled: choice.can; onClicked: root.probe(choice.action+index) }
+                                color: choice.chosen===value ? "#076bdf" : pick.pressed ? "#39393d" : "#2c2c30"
+                                Text { anchors.centerIn: parent; width: parent.width-16; height: parent.height; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 23; font.bold: choice.chosen===parent.value; color: "white"; text: choice.words[index] }
+                                MouseArea { id: pick; anchors.fill: parent; enabled: choice.can; onClicked: root.probe(choice.action+parent.value) }
                             }
                         }
                     }
                 }
                 Rectangle {
                     objectName: "mapZoom"
-                    width: parent.width; height: 70; radius: 22; color: surface; opacity: libraries===1 ? 0.5 : 1
+                    width: parent.width; height: 70; radius: 22; color: surface; opacity: can ? 1 : 0.5
+                    property bool can: libraries!==1 && mapView!==3
                     Text { x: 22; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 24; color: "white"; text: "Map zoom" }
                     Text {
                         objectName: "zoomWords"
@@ -395,42 +452,49 @@ Item {
                             width: 84; height: 54; radius: 18; y: 8; x: index ? parent.width-width-10 : parent.width-408
                             color: zoomTap.pressed ? "#39393d" : "#2c2c30"
                             Text { anchors.centerIn: parent; font.pixelSize: 36; color: zoomTap.enabled ? "white" : "#85858f"; text: index ? "+" : "−" }
-                            MouseArea { id: zoomTap; anchors.fill: parent; enabled: libraries!==1 && (index ? mapZoom<10 : mapZoom>0); onClicked: root.probe(Action.MapZoom+mapZoom+(index ? 1 : -1)) }
+                            MouseArea { id: zoomTap; anchors.fill: parent; enabled: root.libraries!==1 && mapView!==3 && (index ? mapZoom<10 : mapZoom>0); onClicked: root.probe(Action.MapZoom+mapZoom+(index ? 1 : -1)) }
                         }
                     }
                 }
-                Rectangle {
-                    objectName: "mapEta"
-                    width: parent.width; height: 70; radius: 22; color: surface; opacity: libraries===1 ? 0.5 : 1
-                    Text { x: 22; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 24; color: "white"; text: "Arrival time" }
+                Repeater {
+                    model: 3
                     Rectangle {
-                        anchors.right: parent.right; anchors.rightMargin: 24; y: 7; width: 98; height: 56; radius: 28
-                        color: mapEta ? positive : "#525257"
-                        Rectangle { x: mapEta ? 46 : 4; y: 4; width: 48; height: 48; radius: 24; color: "white" }
-                    }
-                    MouseArea { anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(Action.MapEta+(mapEta ? 0 : 1)) }
-                }
-                Rectangle {
-                    objectName: "mapSong"
-                    width: parent.width; height: 70; radius: 22; color: surface; opacity: libraries===1 ? 0.5 : 1
-                    Text { x: 22; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 24; color: "white"; text: "Song under the map" }
-                    Repeater {
-                        model: [3,0,1]
-                        Rectangle {
-                            objectName: "map5"+modelData
-                            width: 130; height: 54; radius: 16; y: 8; x: parent.width-10-(3-index)*width-(2-index)*8
-                            color: mapSong===modelData ? "#076bdf" : songTap.pressed ? "#39393d" : "#2c2c30"
-                            Text { anchors.centerIn: parent; width: parent.width-12; horizontalAlignment: Text.AlignHCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 23; font.bold: mapSong===modelData; color: "white"; text: ["Off","On change","Always"][index] }
-                            MouseArea { id: songTap; anchors.fill: parent; enabled: libraries!==1; onClicked: root.probe(Action.Song+modelData) }
+                        id: line
+                        property int action: [Action.TextSize,Action.MapPlace,Action.Song][index]
+                        property int chosen: [mapText,mapPlace,mapSong][index]
+                        property var words: [["Smaller","Standard","Larger"],["Higher","Standard","Lower"],["Off","On change"]][index]
+                        property var values: [[1,0,2],[1,0,2],[3,0]][index]
+                        // The first two are settled when the phone connects
+                        property bool can: libraries!==1 && (index>1 || !now)
+                        objectName: "setting"+((action-Action.DriverDisplay)>>4)
+                        width: parent.width; height: 70; radius: 22; color: surface; opacity: can ? 1 : 0.5
+                        Text { x: 22; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 24; color: "white"; text: ["Text size","Map content","Song under the map"][index] }
+                        Repeater {
+                            model: line.words.length
+                            Rectangle {
+                                property int value: line.values[index]
+                                objectName: "map"+((line.action-Action.DriverDisplay)>>4)+value
+                                width: 130; height: 54; radius: 16; y: 8; x: parent.width-10-(line.words.length-index)*width-(line.words.length-1-index)*8
+                                color: line.chosen===value ? "#076bdf" : tap.pressed ? "#39393d" : "#2c2c30"
+                                Text { anchors.centerIn: parent; width: parent.width-12; horizontalAlignment: Text.AlignHCenter; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 14; font.pixelSize: 23; font.bold: line.chosen===parent.value; color: "white"; text: line.words[index] }
+                                MouseArea { id: tap; anchors.fill: parent; enabled: line.can; onClicked: root.probe(line.action+parent.value) }
+                            }
                         }
                     }
                 }
                 Text {
                     objectName: "mapWords"
                     x: 22; width: parent.width-44; wrapMode: Text.WordWrap; font.pixelSize: 19; color: secondary
-                    text: "The song changes at once, the rest the next time the iPhone connects. Waze ignores the zoom."
+                    text: "Resolution, Text size and Map content can only be chosen while the iPhone is disconnected. Waze ignores the zoom."
                 }
             }
+        }
+        // How far the list is: it goes on below
+        Rectangle {
+            objectName: "mapBar"
+            visible: mapList.visible && mapList.contentHeight>mapList.height
+            x: parent.width-18; width: 6; radius: 3; color: "#85858f"
+            y: mapList.y+mapList.visibleArea.yPosition*(mapList.height-16); height: mapList.visibleArea.heightRatio*(mapList.height-16)
         }
         // ---- the test: how far it has come, and the reports
         Item {

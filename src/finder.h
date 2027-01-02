@@ -1,4 +1,5 @@
 #pragma once
+#include "reconnect.h"
 // Bonjour. Tells the phone of our receiver, looks for the phone's CarPlay service and asks
 // it over HTTP to connect to us, as the factory receiver does. On a thread of its own.
 namespace finder {
@@ -14,7 +15,11 @@ static struct {
 } api;
 enum : unsigned { FirstPort=52280, Ports=16 };            // by which we go out to the phone
 static check::Status *status;
-static volatile unsigned stop,joined;
+static volatile unsigned stop;
+// Published coherently by the receiver thread; a control socket is not a live session.
+enum : unsigned { Transport=1, Live=2 };
+static unsigned connection;
+static unsigned connectionState() { return __atomic_load_n(&connection,__ATOMIC_ACQUIRE); }
 static unsigned door;                                     // of our receiver
 enum { Refs=6 };
 static Ref ref[Refs];                                     // announced, looking, the phone's port, its address, looking for receivers, one of them
@@ -183,6 +188,7 @@ static DWORD run(void*) {
     };
     begin();
     unsigned asked=0,tries=0,stopped=0,pause=0,since=0,looked=0;
+    reconnect::Wired recovery;
     unsigned step=0,ports=0,places=0,shownAt=0,seenAt=0,again=0,wall4=0; bool one=false;      // step: when the port or the address was asked for
     // The factory receiver may not call the phone to itself while we are at it.
     auto shut=[&](const wall::Guid &way) { wall::rule(way,6,false,farPort,1,false); };
@@ -218,7 +224,7 @@ static DWORD run(void*) {
         // Going away, the receivers disappear a moment before the phone does (logi66): it has to be missing for a while.
         if(shownOn(card)) seenAt=GetTickCount();
         // The phone is there, but on its card Bonjour does not show our receiver: announced anew, the second time for that card alone.
-        if(stage && !joined && !part && ref[0] && ref[4] && again<3 && !shownOn(card) && GetTickCount()-foundAt>3000 && (!seenAt || GetTickCount()-seenAt>3000) && (!again || GetTickCount()-shownAt>5000)) {
+        if(stage && !connectionState() && !part && ref[0] && ref[4] && again<3 && !shownOn(card) && GetTickCount()-foundAt>3000 && (!seenAt || GetTickCount()-seenAt>3000) && (!again || GetTickCount()-shownAt>5000)) {
             ++again; shownAt=GetTickCount(); one=again==2;
             ihu_log(L"[bonjour] our receiver is not seen on card %u: announced again (%u)%s",(unsigned)card,again,one?L", there only":L"");
             drop(0); announce(one ? card : 0);
@@ -241,14 +247,29 @@ static DWORD run(void*) {
                 Sleep(1000);
             }
         }
-        // A phone that has been here and left is asked again after a while.
-        if(joined) { tries=1; pause=3000; asked=GetTickCount(); }
-        if(stage==5 && !joined && tries<40 && (!tries || GetTickCount()-asked>pause)) {
-            ++tries;
-            const bool yes=ask(part ? factory : pairing::me.mac);
-            pause=yes ? 8000 : 1500;
-            asked=GetTickCount();
-            if(yes && !since) since=asked|1;
+        // Keep initial discovery unchanged. After RECORD, ask as often for half a minute, then
+        // space out the requests without giving up, even if the phone accepts but never becomes live.
+        const unsigned now=GetTickCount(), state=connectionState();
+        const bool joined=(state&Transport)!=0, live=(state&Live)!=0;
+        recovery.observe(now,live,joined,stage!=0);
+        if(recovery.started) {
+            if(recovery.mayAsk(now,stage==5,joined,live,stop || shared::area->stop) &&
+               !connectionState() && !stop && !shared::area->stop) {
+                const bool yes=ask(part ? factory : pairing::me.mac);
+                recovery.attempted(GetTickCount(),yes);
+                ihu_log(L"[bonjour] recovery request: %s, next wait at least %u ms",
+                    yes ? L"accepted" : L"not accepted",recovery.delay);
+            }
+        } else {
+            if(joined) { tries=1; pause=3000; asked=now; }
+            if(stage==5 && !joined && !live && tries<40 && (!tries || now-asked>pause) &&
+               !connectionState() && !stop && !shared::area->stop) {
+                ++tries;
+                const bool yes=ask(part ? factory : pairing::me.mac);
+                pause=yes ? 8000 : 1500;
+                asked=GetTickCount();
+                if(yes && !since) since=asked|1;
+            }
         }
     }
     for(int i=0;i<Refs;i++) drop(i);

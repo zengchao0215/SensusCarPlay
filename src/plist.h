@@ -74,6 +74,7 @@ public:
         const long long n=(long long)v;
         return n>-1000000 && n<1000000 ? (int)n : none;
     }
+    const Byte *data(Ref r,unsigned &n) const { unsigned at; return body(r,4,n,at) ? d+at : 0; }
     bool truth(Ref r) const { Big v=0; return r.at && (d[r.at]==9 || (number(r,v) && v)); }
     // Plain text only, cut to the room
     bool text(Ref r,char *to,unsigned room) const {

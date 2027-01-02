@@ -29,12 +29,16 @@ unsigned sign(const u8 d[20],u8 *to,unsigned room) {
 }
 }
 // The settings of the driver display as the app keeps them, for one of the runs: right, no arrival time, 800 x 600, two steps further away
-int wsprintfW(wchar_t *o,const wchar_t*,...) { *o=0; return 0; }
+int wsprintfW(wchar_t *o,const wchar_t *f,...) { std::wstring s(f); for(size_t i;(i=s.find(L"%s"))!=s.npos;) s.replace(i,2,L"%ls"); va_list v; va_start(v,f); const int n=vswprintf(o,300,s.c_str(),v); va_end(v); return n; }
+HANDLE CreateThread(void*,DWORD,DWORD(*)(void*),void*,DWORD,DWORD*) { return 0; } HANDLE LoadLibraryW(const wchar_t*) { return 0; } void *GetProcAddressW(HANDLE,const wchar_t*) { return 0; }
 HANDLE CreateFileW(const wchar_t*,DWORD access,DWORD,void*,DWORD,DWORD,HANDLE) { return access==GENERIC_READ ? (HANDLE)8 : INVALID_HANDLE_VALUE; } BOOL CloseHandle(HANDLE) { return 1; } BOOL FlushFileBuffers(HANDLE) { return 1; }
-BOOL ReadFile(HANDLE,void *p,DWORD n,DWORD *got,void*) { *got=n; memcpy(p,"ACACD",n); return 1; } BOOL WriteFile(HANDLE,const void*,DWORD,DWORD*,void*) { return 0; }
+static const char *kept=getenv("ROUTE") ? "AACAFABCAABB" : "ACACDBAABCA";
+// With ROUTE the third look finds nothing chosen yet, the next one all of it: what was chosen between two questions of the phone
+BOOL ReadFile(HANDLE,void *p,DWORD n,DWORD *got,void*) { static int looks; const char *is=getenv("ROUTE") && ++looks==3 ? "AABAFAAAAAAA" : kept; *got=(DWORD)strlen(is); if(*got>n) *got=n; memcpy(p,is,*got); return 1; } BOOL WriteFile(HANDLE,const void*,DWORD,DWORD*,void*) { return 0; }
 int main(int,char **a) {
     const bool chosen=getenv("CHOSEN")!=0;
-    if(chosen) cluster::home=L"";
+    cluster::below=getenv("ROUTE")!=0;                     // the route under the map, which the cable does not have yet
+    if(chosen || getenv("ROUTE")) cluster::home=L"";
     static check::Status s; signal(SIGPIPE,SIG_IGN);
     dir=a[1];
     sock::four=getenv("FOUR")!=0;
@@ -49,7 +53,14 @@ int main(int,char **a) {
     const unsigned begun=GetTickCount();
     while(GetTickCount()-begun<(unsigned)atoi(a[2])*1000) {
         session::step(20);
-        if(s.map && !moved) { shared::area->place=shared::Tile; moved=true; }
+        // In the settings, once the zoom has settled: the map alone with the time and no sign, one step nearer, and a size that has to wait
+        if(chosen && cluster::stands==-2 && *kept=='A') { kept="BCBAEBCCAAA"; ++shared::area->chosen; }
+        if(chosen && cluster::stands==-1 && *kept=='B') { kept="CCBAEBCCAAA"; ++shared::area->chosen; }      // then the directions alone
+        { static unsigned seen; if(guide::told_!=seen) { seen=guide::told_; const auto &o=guide::words[seen&1]; if(seen) { std::string t; for(const wchar_t *k:{o.arrival,o.far,o.street}) { for(;*k;k++) { if(*k<128) t+=(char)*k; else { char u[9]; snprintf(u,9,"<%x>",(unsigned)*k); t+=u; } } t+="|"; } printf("LED %s%u %u\n",t.c_str(),o.arrow,o.lanes); } else puts("LED nowhere"); fflush(stdout); } }
+        if(s.map && !moved) {
+            if(chosen) shared::area->theme=shared::Dark;  // night falls with both pictures running
+            shared::area->place=shared::Tile; moved=true;
+        }
         // A live tile expands for either request. Only the app icon asks for Settings.
         const unsigned view=early && shared::area->confirmed!=shared::Whole ? 0 : __atomic_exchange_n(&shared::area->viewRequest,0u,__ATOMIC_ACQ_REL);
         if(view) {

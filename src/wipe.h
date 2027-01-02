@@ -26,6 +26,9 @@ static unsigned run(const wchar_t *base) {
         stay=L"tile-video"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
         if(!stay[i] && !entry.cFileName[i]) continue;
+        stay=L"map-only"; i=0;
+        while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
+        if(!stay[i] && !entry.cFileName[i]) continue;
         stay=L"theme"; i=0;
         while(stay[i] && entry.cFileName[i]==stay[i]) ++i;
         if(!stay[i] && !entry.cFileName[i]) continue;

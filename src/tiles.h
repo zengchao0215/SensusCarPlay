@@ -64,20 +64,19 @@ static bool post(const wchar_t *event,unsigned value,unsigned kind=Number,const 
     ihu_log(L"[tiles] %s %u: %u (1 is good)",event,value,(unsigned)good);
     return good;
 }
-// A new title: the HMI is to ask. Two of its parts do: the place between the gauges, and the notice of a new song under the map. Where the
-// song stands there all the time (under.h) the notice is not to come. It has a number of its own for the source, told to nobody else, and it
-// minds the titles of CarPlay only while that is CarPlay's. Android Auto's makes it deaf to them. A new source sets it anew: so it is
-// told each time, and only while CarPlay is the source.
-enum : unsigned { Apple=0x41, Android=0x43 };
-static bool deaf;
-static void hear(bool well) { deaf=!well; post(L"UpdateAudioSrcForNextSongEvent",well ? Apple : Android,Number,0,L"DIMChart"); }
-static void title(bool source) { if(source && quiet::calm) hear(false); post(L"notifyDimMediaInfoUpdate",0,Nothing); }
+// A new title: the HMI is to ask. Two of its parts do: the place between the gauges, and the notice of a new song under the map. That one
+// has a number of its own for the source, told to nobody else, and minds the titles of CarPlay only while it is CarPlay's. Up to 1.0.21 we
+// set another one at times, and the HMI keeps it when our program is killed: then it was deaf for good. So CarPlay's is told once for
+// each phone and with each new title, and only while CarPlay is the source.
+enum : unsigned { Apple=0x41 };
+static bool sure;                                         // this phone's number was told
+static void hear() { sure=true; post(L"UpdateAudioSrcForNextSongEvent",Apple,Number,0,L"DIMChart"); }
 static void play(unsigned now) {
     if(now==media) return;
     media=now;
     post(L"UpdateSoundStatus",now==Plays || now==Pauses ? now : 0);
     post(L"notifyMediaStatus",now);
-    if((now==Plays || now==Pauses) && !quiet::silent) title(true);
+    if((now==Plays || now==Pauses) && !quiet::silent) post(L"notifyDimMediaInfoUpdate",0,Nothing);
 }
 static bool ready() { if(!looked) { looked=true; usable=library(); } return usable; }
 // here: a phone is with us. source: the car's source is CarPlay. music: the phone plays
@@ -90,12 +89,13 @@ static void step(bool here,bool source,bool music) {
     // as when a phone is plugged in, and by then DiPO.exe may not have been answering for a phone yet: CarPlay was missing for good (logi37).
     // NotifyUpdateAppPaneAll is what the radio itself says when its apps have changed. It carries no value.
     if(turn!=quiet::turn) { turn=quiet::turn; post(L"notifyStatusAreaUpdate",0,Nothing); post(L"NotifyUpdateAppPaneAll",0,Nothing,0,L"FavouriteKey"); }
-    if(!here || !source || !quiet::calm) { if(deaf && (quiet::source&255)==0x5d) hear(true); deaf=false; }
+    if(!here || !source) sure=false;
+    else if(!sure && !quiet::silent) hear();
     if(!here) { play(Gone); post(L"notifyActiveStatus",1); active=1; media=Unknown; return; }
     if(active!=0) { active=0; quietSince=0; post(L"UpdateFunctionAvailability",0,Text,L"IPodOut"); post(L"notifyStatusAreaUpdate",0,Nothing); post(L"notifyActiveStatus",0); }
     // DiPO.exe has a new title for the driver display (title.h)
     if(quiet::silent) titles=quiet::titles;
-    if(titles!=quiet::titles) { titles=quiet::titles; title(source); }
+    if(titles!=quiet::titles) { titles=quiet::titles; if(source) hear(); post(L"notifyDimMediaInfoUpdate",0,Nothing); }
     // Between two titles there is no sound for a moment: that is no pause.
     const unsigned t=GetTickCount();
     if(music) quietSince=0; else if(!quietSince) quietSince=t|1;

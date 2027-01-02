@@ -18,10 +18,12 @@ root = Path(__file__).resolve().parent.parent
 APP = '0x000000E9'
 NOTES = 'README.homebrew.md'
 # What the notes link to, for the same place in the other repository
-DOCS = ['docs/live-tile.md', 'docs/live-tile-setting.png', 'docs/driver-display.md', 'docs/driver-display-settings.png', 'docs/driver-display-chosen.png']
+DOCS = ['docs/live-tile.md', 'docs/live-tile-setting.png', 'docs/driver-display.md', 'docs/driver-display-settings.png', 'docs/driver-display-chosen.png',
+        'docs/driver-display-below.png', 'docs/driver-display-connected.png',
+        'docs/settings.md', 'docs/settings-general.png', 'docs/settings-driver-display-only.png', 'docs/settings-test.png']
 # What the copy of the source consists of
 FOLDERS = ['src', 'qml', 'tests', 'third_party', 'host', 'tools', 'ihu']
-FILES = ['build.py', 'icon.py', 'preview.py', 'app.conf', 'LICENSE', 'LICENSE-host.txt', 'LICENSE-sdk.txt', 'NOTICE.txt']
+FILES = ['build.py', 'icon.py', 'arrows.py', 'preview.py', 'app.conf', 'LICENSE', 'LICENSE-host.txt', 'LICENSE-sdk.txt', 'NOTICE.txt']
 
 
 def text(name):

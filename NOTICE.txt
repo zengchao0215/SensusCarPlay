@@ -1,5 +1,6 @@
 SensusCarPlay. Copyright (c) 2026 klusekP. GNU General Public License v3.0 or later (LICENSE.txt). No warranty.
 Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI), GPL-3.0-or-later.
+The route under the map (src/guide.h) also follows luka-dev/mib2q-carplay-rgi (https://github.com/luka-dev/mib2q-carplay-rgi), GPL-3.0.
 Host adapted from AYastrebov sensus-apps Stopwatch and Slint Showcase, MIT (LICENSE-host.txt).
 Runtime from OpenIHU by X119, MIT (LICENSE-sdk.txt).
 Build tools, division runtime, firewall layout, car sound, microphone, day and night signal, driver display, Bluetooth and hotspot from SensusAndroidAutoPlus by aaayd, GPL-3.0.

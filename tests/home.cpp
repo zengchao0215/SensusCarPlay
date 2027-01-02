@@ -1,6 +1,6 @@
 // src/home.h against a pretended windows\initDB.dat, in both of its formats.
 #include <ihu/ihu.h>
-namespace shared { static struct { unsigned window,opened,reloaded,seen,wantFull,letting; } room_, *area=&room_; }
+namespace shared { static struct { unsigned allowed,window,opened,reloaded,seen,wantFull,letting; } room_, *area=&room_; }
 #include "../src/home.h"
 static std::vector<unsigned char> file; static size_t at_; static bool there=true; static std::vector<int> pressed; static unsigned clock_=1000;
 DWORD GetTickCount() { return clock_; } void Sleep(DWORD ms) { clock_+=ms; } DWORD GetLastError() { return 0; } void ihu_log(const wchar_t*,...) {}
