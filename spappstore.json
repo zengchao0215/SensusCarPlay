@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "name": "SensusCarPlay Vehicle Builds",
+  "discoverable": false,
+  "apps": [
+    {
+      "id": "0x000000E9",
+      "name": "SensusCarPlay",
+      "version": "1.0.22-cn-v2",
+      "versionCode": 1080,
+      "summary": "SensusCarPlay Chinese interface for Volvo Sensus IHU 3.2.",
+      "author": "SensusPlay",
+      "url": "packages/0x000000E9-1.0.22-cn-v2.zip",
+      "size": 405725,
+      "sha256": "664f0c4a3d66f4dc339c3aefdb968e74d7dbb1114d4f0ec531210d56a348922a",
+      "ihu": [
+        "3.2"
+      ],
+      "versions": [
+        {
+          "version": "1.0.21-cn-v2",
+          "versionCode": 1078,
+          "url": "packages/0x000000E9-1.0.21-cn-v2.zip",
+          "size": 376424,
+          "sha256": "d62b60eda2dfbc033956d6921275ccb5e61d74ed6f691a9899d34dd1c833aa1d",
+          "ihu": [
+            "3.2"
+          ]
+        },
+        {
+          "version": "1.0.21-v-f5d5c05",
+          "versionCode": 1077,
+          "url": "packages/0x000000E9-1.0.21-v-f5d5c05.zip",
+          "size": 375882,
+          "sha256": "2873a379b3e678b1c24adfa3464ffa6852c58dc78873962a6ec4e9f1714711ff",
+          "ihu": [
+            "3.2"
+          ]
+        }
+      ]
+    }
+  ]
+}

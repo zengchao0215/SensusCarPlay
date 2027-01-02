@@ -221,8 +221,8 @@ for full, box in ((1, (10, 56, 748, 856)), (0, (10, 200, 748, 397))):
                 assert not find(root, 'showCarPlay').isVisible()
                 root.setProperty('held', 1); root.setProperty('now', 1); QTest.qWait(20)
                 shows, words = find(root, 'showCarPlay'), find(root, 'words')
-                assert shows.isVisible() and words.y()+words.height() <= shows.y()-20 and words.property('text') == 'Waiting for the iPhone to send its map to the driver display.'
-                root.setProperty('mapPictures', 5); QTest.qWait(20); assert words.property('text') == 'The map is on the driver display.'
+                assert shows.isVisible() and words.y()+words.height() <= shows.y()-20 and words.property('text') == '正在等待 iPhone 发送驾驶员屏幕地图。'
+                root.setProperty('mapPictures', 5); QTest.qWait(20); assert words.property('text') == '地图已显示在驾驶员屏幕。'
                 view.grabWindow().save(str(base/'out/held-full.png'))
                 calls.clear(); press('showCarPlay'); press('connect'); assert calls == [action.ShowCarPlay, action.Stop], calls
                 press('gear'); assert root.property('page') == 1; calls.clear(); press('onlySwitch'); assert calls == [action.EnableMapOnly], calls

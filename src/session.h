@@ -193,7 +193,7 @@ static void display(Node *to,bool map,unsigned dark) {
     Node *d=w.add(to,w.dict());
     const bool multiple=offerTile && !map;
     const unsigned wide=map?cluster::width():multiple?(unsigned)shared::Canvas:Width,high=map?cluster::of(480):Height;
-    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",30u);
+    w.set(d,"uuid",map?MapId:MainId); w.set(d,"type",map?111u:110u); w.set(d,"maxFPS",map?50u:60u);
     w.set(d,"widthPixels",wide); w.set(d,"heightPixels",high);
     w.set(d,"widthPhysical",map?cluster::millimetres(110):multiple?157u:129u);      // as many to the millimetre as without the tile
     w.set(d,"heightPhysical",map?cluster::millimetres(83):148u);
